@@ -1094,8 +1094,13 @@ tr:hover td { background: rgba(30,77,183,0.02); }
     <div class="modal-header"><h3>הוספת אתר</h3><button class="btn-close" onclick="closeModal('modal-add-site')">×</button></div>
     <div class="modal-body">
       <div class="form-group"><label>שם האתר *</label><input type="text" id="site-name" placeholder="שם האתר" autocomplete="off"></div>
-      <div class="form-group"><label>איש קשר / אחראי</label><input type="text" id="site-manager" placeholder="שם איש הקשר" autocomplete="off"></div>
-      <div class="form-group"><label>טלפון</label><input type="tel" id="site-phone" placeholder="050-000-0000" oninput="maskPhone(this)" maxlength="12"></div>
+      <div class="form-group"><label>אנשי קשר לאתר (מהמשתמשים)</label>
+        <div id="site-contacts-checks" style="border:1.5px solid var(--border);border-radius:var(--radius-sm);padding:8px;max-height:220px;overflow-y:auto;background:var(--card)"></div>
+      </div>
+      <details style="margin-top:4px"><summary style="cursor:pointer;font-size:13px;color:var(--text-muted)">איש קשר נוסף שאינו משתמש במערכת</summary>
+        <div class="form-group" style="margin-top:8px"><label>שם</label><input type="text" id="site-manager" placeholder="שם איש הקשר" autocomplete="off"></div>
+        <div class="form-group"><label>טלפון</label><input type="tel" id="site-phone" placeholder="050-000-0000" oninput="maskPhone(this)" maxlength="12"></div>
+      </details>
     </div>
     <div class="modal-footer">
       <button class="btn-secondary" onclick="closeModal('modal-add-site')">ביטול</button>
@@ -4454,14 +4459,38 @@ function editSite(id) {
 
   document.getElementById('site-manager').value = s.manager || '';
   document.getElementById('site-phone').value = s.phone ? formatPhone(s.phone) : '';
+  populateSiteContacts(s);
   document.querySelector('#modal-add-site .modal-header h3').textContent = 'עריכת אתר';
   openModal('modal-add-site');
 }
 function openSiteModal() {
   editingSiteId = null;
   ['site-name','site-manager','site-phone'].forEach(f => document.getElementById(f).value = '');
+  populateSiteContacts(null);
   document.querySelector('#modal-add-site .modal-header h3').textContent = 'הוספת אתר';
   openModal('modal-add-site');
+}
+// אנשי קשר לאתר: בוחרים מתוך המשתמשים (שם וטלפון נשמרים על האתר — כך גם אתר התקציב רואה אותם)
+const userKey = u => String(u.id || u.username || '');
+function populateSiteContacts(site) {
+  const box = document.getElementById('site-contacts-checks');
+  if (!box) return;
+  const chosen = (site && Array.isArray(site.contacts)) ? site.contacts : [];
+  const isChosen = u => chosen.some(c => (c.uid && c.uid === userKey(u)) || (c.phone && String(c.phone).replace(/\D/g,'') === String(u.phone||'').replace(/\D/g,'')));
+  const onSite = u => site && String(u.siteId||'').split(',').map(x => x.trim()).includes(String(site.id));
+  const list = appData.users.filter(u => u && u.phone)
+    .sort((a, b) => (onSite(b) - onSite(a)) || String(a.fullname||a.username).localeCompare(String(b.fullname||b.username), 'he'));
+  box.innerHTML = list.map(u => `<label style="display:flex;align-items:center;gap:10px;padding:8px 6px;cursor:pointer;border-radius:6px">
+      <input type="checkbox" value="${escHtml(userKey(u))}" ${isChosen(u) ? 'checked' : ''} style="width:18px;height:18px;accent-color:var(--blue);cursor:pointer;flex-shrink:0">
+      <span style="font-size:14px">${escHtml(u.fullname || u.username)} <span dir="ltr" style="color:var(--text-muted)">${escHtml(formatPhone(u.phone))}</span>${onSite(u) ? ' <span class="badge badge-ok">משויך לאתר</span>' : ''}</span>
+    </label>`).join('') || '<div style="font-size:13px;color:var(--text-muted);padding:6px">אין משתמשים עם טלפון</div>';
+}
+function getSiteContacts() {
+  const box = document.getElementById('site-contacts-checks');
+  if (!box) return [];
+  const keys = Array.from(box.querySelectorAll('input[type=checkbox]:checked')).map(cb => cb.value);
+  return appData.users.filter(u => keys.includes(userKey(u)))
+    .map(u => ({ uid: userKey(u), name: String(u.fullname || u.username || ''), phone: String(u.phone || '').replace(/\D/g,'') }));
 }
 async function saveSite() {
   const name = document.getElementById('site-name').value.trim();
@@ -4469,7 +4498,7 @@ async function saveSite() {
   const id = editingSiteId || nextId(appData.sites);
   const manager = document.getElementById('site-manager').value.trim();
   const phone = document.getElementById('site-phone').value.replace(/\D/g,'');
-  const data = { name, location: name, manager, phone };
+  const data = { name, location: name, manager, phone, contacts: getSiteContacts() };
   try {
     await db.collection('sites').doc(String(id)).set(data);
     showToast(editingSiteId ? 'אתר עודכן ✓' : 'אתר נוסף ✓');
