@@ -1094,6 +1094,8 @@ tr:hover td { background: rgba(30,77,183,0.02); }
     <div class="modal-header"><h3>הוספת אתר</h3><button class="btn-close" onclick="closeModal('modal-add-site')">×</button></div>
     <div class="modal-body">
       <div class="form-group"><label>שם האתר *</label><input type="text" id="site-name" placeholder="שם האתר" autocomplete="off"></div>
+      <div class="form-group"><label>איש קשר / אחראי</label><input type="text" id="site-manager" placeholder="שם איש הקשר" autocomplete="off"></div>
+      <div class="form-group"><label>טלפון</label><input type="tel" id="site-phone" placeholder="050-000-0000" oninput="maskPhone(this)" maxlength="12"></div>
     </div>
     <div class="modal-footer">
       <button class="btn-secondary" onclick="closeModal('modal-add-site')">ביטול</button>
@@ -4451,13 +4453,13 @@ function editSite(id) {
   document.getElementById('site-name').value = s.name || '';
 
   document.getElementById('site-manager').value = s.manager || '';
-  document.getElementById('site-phone').value = s.phone || '';
+  document.getElementById('site-phone').value = s.phone ? formatPhone(s.phone) : '';
   document.querySelector('#modal-add-site .modal-header h3').textContent = 'עריכת אתר';
   openModal('modal-add-site');
 }
 function openSiteModal() {
   editingSiteId = null;
-  document.getElementById('site-name').value = '';
+  ['site-name','site-manager','site-phone'].forEach(f => document.getElementById(f).value = '');
   document.querySelector('#modal-add-site .modal-header h3').textContent = 'הוספת אתר';
   openModal('modal-add-site');
 }
@@ -4465,7 +4467,9 @@ async function saveSite() {
   const name = document.getElementById('site-name').value.trim();
   if (!name) { alert('נא להזין שם אתר'); return; }
   const id = editingSiteId || nextId(appData.sites);
-  const data = { name, location: name, manager: '', phone: '' };
+  const manager = document.getElementById('site-manager').value.trim();
+  const phone = document.getElementById('site-phone').value.replace(/\D/g,'');
+  const data = { name, location: name, manager, phone };
   try {
     await db.collection('sites').doc(String(id)).set(data);
     showToast(editingSiteId ? 'אתר עודכן ✓' : 'אתר נוסף ✓');
