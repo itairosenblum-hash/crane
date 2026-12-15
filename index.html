@@ -458,6 +458,17 @@ tr:hover td { background: rgba(30,77,183,0.02); }
 .site-empty { color: var(--text-muted); font-size: 14px; padding: 1rem 0; text-align: center; }
 /* MOBILE */
 @media (max-width: 768px) {
+  /* אין גלילה/חריגה לרוחב בטלפון (clip ולא hidden — כדי לא לשבור את הסרגל הדביק) */
+  html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+  html, body { max-width: 100%; overflow-x: clip; }
+  #page-app { overflow-wrap: anywhere; }
+  .tab-btn { min-width: 0; }
+  /* שדה עם גופן קטן מ-16px גורם לאייפון להגדיל את כל הדף בלחיצה עליו */
+  input, select, textarea { font-size: 16px !important; }
+  #new-type-input { min-width: 0; }
+  .modal-footer { flex-wrap: wrap; }
+  #view-op-body .btn-wa { white-space: normal; }
+
   /* NAV */
   nav { padding: 0 1rem; height: 56px; }
   .nav-brand { font-size: 14px; gap: 8px; }
@@ -497,7 +508,8 @@ tr:hover td { background: rgba(30,77,183,0.02); }
   .stat-icon { width: 38px; height: 38px; font-size: 18px; border-radius: 10px; }
 
   /* PAGE HEADER */
-  .page-header { padding: 1rem; margin-bottom: 1rem; }
+  .page-header { padding: 1rem; margin-bottom: 1rem; flex-wrap: wrap; gap: 12px; }
+  .page-header > div { min-width: 0; max-width: 100%; flex-wrap: wrap; }
   .page-header h2 { font-size: 16px; }
   .page-header p { font-size: 12px; }
   .page-header-graphic { display: none; }
@@ -584,8 +596,8 @@ tr:hover td { background: rgba(30,77,183,0.02); }
   
   /* FILTER ROW */
   .filter-row { gap: 8px; }
-  .filter-row select { flex: 1; font-size: 14px; }
-  .filter-row input { flex: 2; font-size: 14px; }
+  .filter-row select { flex: 1; min-width: 0; }
+  .filter-row input { flex: 1 1 100% !important; }
 }
 @media (max-width: 380px) {
   .stats-grid { grid-template-columns: 1fr 1fr; }
@@ -4754,19 +4766,18 @@ function loadExpiryReminders() {
     const phone = (user && user.phone) ? String(user.phone).replace(/\D/g,'').replace(/^0/,'972') : '';
     const hasSummary = items.length > 1 && phone;
 
-    // Summary card for user with multiple items
-    if (hasSummary) {
-      const summaryMsg = encodeURIComponent(buildSummaryMsg(user, items));
-      html += `<div style="background:rgba(30,77,183,0.06);border:1.5px solid rgba(30,77,183,0.2);border-radius:var(--radius-sm);padding:12px 16px;margin-bottom:10px;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap">
+    // כותרת לכל אחראי, גם כשיש לו פריט אחד — אחרת הפריט נראה שייך לאחראי שמעליו
+    const title = user ? escHtml(user.fullname||user.username) : 'אין אחראי משויך';
+    const countTxt = items.length === 1 ? 'פריט אחד דורש טיפול' : `${items.length} פריטים דורשים טיפול`;
+    html += `<div style="background:rgba(30,77,183,0.06);border:1.5px solid rgba(30,77,183,0.2);border-radius:var(--radius-sm);padding:12px 16px;margin-bottom:10px;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap">
         <div>
-          <div style="font-size:14px;font-weight:700;color:var(--blue)">👤 ${user.fullname||user.username}</div>
-          <div style="font-size:12px;color:var(--text-muted);margin-top:2px">${items.length} פריטים דורשים טיפול · ${formatPhone(user.phone)}</div>
+          <div style="font-size:14px;font-weight:700;color:${user ? 'var(--blue)' : 'var(--danger)'}">${user ? '👤' : '⚠️'} ${title}</div>
+          <div style="font-size:12px;color:var(--text-muted);margin-top:2px">${countTxt}${phone ? ` · <span dir="ltr" style="white-space:nowrap">${formatPhone(user.phone)}</span>` : ''}</div>
         </div>
-        <a class="btn-wa" href="https://wa.me/${phone}?text=${summaryMsg}" target="_blank" style="font-size:13px;padding:9px 18px;background:#0f6e3a">
+        ${hasSummary ? `<a class="btn-wa" href="https://wa.me/${phone}?text=${encodeURIComponent(buildSummaryMsg(user, items))}" target="_blank" style="font-size:13px;padding:9px 18px;background:#0f6e3a">
           ${WA_ICON} שלח סיכום (${items.length} פריטים)
-        </a>
+        </a>` : ''}
       </div>`;
-    }
 
     // Individual items
     items.forEach(d => {
@@ -4794,7 +4805,7 @@ function loadExpiryReminders() {
       </div>`;
     });
 
-    if (hasSummary) html += '<div style="margin-bottom:14px"></div>';
+    html += '<div style="margin-bottom:22px"></div>';
   });
 
   container.innerHTML = html;
