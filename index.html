@@ -249,6 +249,23 @@ nav {
 .btn-icon.del:hover { border-color: var(--danger); color: var(--danger); background: var(--danger-light); }
 .btn-danger-sm { padding: 5px 12px; background: none; border: 1.5px solid var(--danger); color: var(--danger); border-radius: var(--radius-sm); font-size: 12px; cursor: pointer; font-family: inherit; }
 
+/* תזכורות WhatsApp לפי אתר */
+.wa-site { background: rgba(30,77,183,0.06); border: 1.5px solid rgba(30,77,183,0.2); border-radius: var(--radius-sm); padding: 12px 14px; margin-bottom: 10px; color: var(--text); }
+.wa-site-head { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; flex-wrap: wrap; font-size: 15px; font-weight: 700; color: var(--blue); }
+.wa-site-head small { font-size: 12px; font-weight: 500; color: var(--text-muted); }
+.wa-hint { font-size: 12px; color: var(--text-muted); margin-top: 6px; }
+.wa-person { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 8px 0; border-top: 1px solid rgba(30,77,183,0.12); margin-top: 6px; font-size: 14px; }
+.wa-person-info { min-width: 0; }
+.wa-person-phone { font-size: 12px; color: var(--text-muted); white-space: nowrap; }
+.wa-person .btn-wa { flex-shrink: 0; min-height: 38px; }
+.wa-pick { flex-basis: 100%; }
+.wa-pick summary { cursor: pointer; font-size: 13px; font-weight: 600; color: #15803d; padding: 6px 0; list-style: none; display: inline-flex; align-items: center; gap: 6px; }
+.wa-pick summary::-webkit-details-marker { display: none; }
+.wa-pick summary::after { content: '▾'; }
+.wa-pick[open] summary::after { content: '▴'; }
+.wa-pick-list { display: flex; flex-wrap: wrap; gap: 8px; padding-top: 4px; }
+.wa-pick-list .btn-wa { white-space: normal; min-height: 38px; }
+
 /* TABLE */
 .table-wrap { overflow-x: auto; }
 table { width: 100%; border-collapse: collapse; font-size: 14px; min-width: 640px; }
@@ -1776,6 +1793,27 @@ function getSiteResponsibleUsers(siteId) {
     const sites = String(u.siteId||'').split(',').map(s => s.trim()).filter(Boolean);
     return sites.includes(String(siteId));
   });
+}
+// כל האנשים של אתר לשליחת WhatsApp: קודם אנשי הקשר שנבחרו באתר, אחריהם שאר המשתמשים המשויכים
+// (מי שמשויך להרבה אתרים — בסוף). בלי כפילויות לפי משתמש או טלפון.
+function getSitePeople(siteId) {
+  const site = appData.sites.find(x => x.id == siteId);
+  const people = [];
+  const add = (uid, name, phone, isContact) => {
+    const wa = waPhone(phone);
+    if (!name && !wa) return;
+    if (people.some(p => (uid && p.uid === uid) || (wa && p.wa === wa))) return;
+    people.push({ uid, name: name || formatPhone(phone), phone, wa, isContact });
+  };
+  ((site && Array.isArray(site.contacts)) ? site.contacts : []).forEach(c => {
+    const u = appData.users.find(x => c.uid && userKey(x) === c.uid);
+    add(c.uid || '', u ? (u.fullname || u.username) : c.name, (u && u.phone) || c.phone, true);
+  });
+  if (site && site.phone) add('', site.manager, site.phone, true);
+  const siteCount = u => String(u.siteId||'').split(',').filter(x => x.trim()).length;
+  getSiteResponsibleUsers(siteId).sort((a, b) => siteCount(a) - siteCount(b))
+    .forEach(u => add(userKey(u), u.fullname || u.username, u.phone, false));
+  return people;
 }
 // מספר לקישור wa.me: תמיד 972 + המספר בלי 0 — גם אם הטלפון נשמר בלי ה-0 המוביל
 function waPhone(v) {
@@ -4739,21 +4777,19 @@ function loadExpiryReminders() {
 
   const WA_ICON = `<svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347z"/><path d="M12 0C5.373 0 0 5.373 0 12c0 2.123.554 4.118 1.523 5.847L0 24l6.356-1.492A11.934 11.934 0 0012 24c6.627 0 12-5.373 12-12S18.627 0 12 0zm0 21.894a9.866 9.866 0 01-5.031-1.381l-.361-.214-3.741.878.936-3.619-.235-.372A9.855 9.855 0 012.106 12C2.106 6.58 6.58 2.106 12 2.106S21.894 6.58 21.894 12 17.42 21.894 12 21.894z"/></svg>`;
 
-  // Group by responsible user (non-admin)
-  const byUser = {};
+  // קיבוץ לפי אתר — due כבר ממוין לפי דחיפות, כך שהאתר הדחוף ביותר ראשון
+  const bySite = new Map();
   due.forEach(d => {
-    const resp = getSiteResponsibleUsers(d.eq.siteId);
-    const key = resp.length ? resp[0].username : '__none__';
-    if (!byUser[key]) byUser[key] = { user: resp[0] || null, items: [] };
-    byUser[key].items.push(d);
+    const key = String(d.eq.siteId);
+    if (!bySite.has(key)) bySite.set(key, []);
+    bySite.get(key).push(d);
   });
 
   function dLabelFor(days) {
     return days < 0 ? `פג לפני ${Math.abs(days)} ימים` : days === 0 ? 'היום!' : `בעוד ${days} ימים`;
   }
 
-  function buildSummaryMsg(user, items) {
-    const name = user ? (user.fullname || user.username) : '';
+  function buildSummaryMsg(name, items) {
     const greeting = name ? `שלום ${name},\n\n` : 'שלום,\n\n';
     const lines = items.map((d, i) => {
       const e = d.eq;
@@ -4762,56 +4798,43 @@ function loadExpiryReminders() {
     return greeting + `תזכורת — האמצעים הבאים דורשים תיאום בדיקה:\n\n${lines}\n\nנא לתאם בהקדם האפשרי.\n\nמערכת תסקירי הבטיחות — מדור צהר"מ זרוע הים`;
   }
 
-  function buildSingleMsg(d) {
+  function buildSingleMsg(name, d) {
     const e = d.eq;
     const what = d.waWhat || 'תסקיר הבטיחות';
-    return `שלום,\n\nתזכורת: ${what} של האמצעי הבא עומד לפוג:\n\n🔧 *רישוי: ${e.serialNumber||'—'}* (${displayType(e.type)})\n🪪 שילדה: ${e.name||'—'}\n📋 תסקיר: ${e.eqId}\n📍 אתר: ${getSiteName(e.siteId)}\n📅 ${d.label}: ${formatDate(d.date)} (${dLabelFor(d.days)})\n\nנא לתאם בדיקה חדשה בהקדם.\n\nמערכת תסקירי הבטיחות — מדור צהר"מ זרוע הים`;
+    return `שלום${name ? ' ' + name : ''},\n\nתזכורת: ${what} של האמצעי הבא עומד לפוג:\n\n🔧 *רישוי: ${e.serialNumber||'—'}* (${displayType(e.type)})\n🪪 שילדה: ${e.name||'—'}\n📋 תסקיר: ${e.eqId}\n📍 אתר: ${getSiteName(e.siteId)}\n📅 ${d.label}: ${formatDate(d.date)} (${dLabelFor(d.days)})\n\nנא לתאם בדיקה חדשה בהקדם.\n\nמערכת תסקירי הבטיחות — מדור צהר"מ זרוע הים`;
   }
 
+  const waHref = (person, msg) => `https://wa.me/${person.wa}?text=${encodeURIComponent(msg)}`;
+
   let html = '';
-  Object.values(byUser).forEach(({ user, items }) => {
-    const phone = waPhone(user && user.phone);
-    const hasSummary = items.length > 1 && phone;
-
-    // כותרת לכל אחראי, גם כשיש לו פריט אחד — אחרת הפריט נראה שייך לאחראי שמעליו
-    const title = user ? escHtml(user.fullname||user.username) : 'אין אחראי משויך';
+  bySite.forEach((items, siteId) => {
+    const people = getSitePeople(siteId);
+    const reachable = people.filter(x => x.wa);
     const countTxt = items.length === 1 ? 'פריט אחד דורש טיפול' : `${items.length} פריטים דורשים טיפול`;
-    html += `<div style="background:rgba(30,77,183,0.06);border:1.5px solid rgba(30,77,183,0.2);border-radius:var(--radius-sm);padding:12px 16px;margin-bottom:10px;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap">
-        <div>
-          <div style="font-size:14px;font-weight:700;color:${user ? 'var(--blue)' : 'var(--danger)'}">${user ? '👤' : '⚠️'} ${title}</div>
-          <div style="font-size:12px;color:var(--text-muted);margin-top:2px">${countTxt}${phone ? ` · <span dir="ltr" style="white-space:nowrap">${formatPhone(user.phone)}</span>` : ''}</div>
-        </div>
-        ${hasSummary ? `<a class="btn-wa" href="https://wa.me/${phone}?text=${encodeURIComponent(buildSummaryMsg(user, items))}" target="_blank" style="font-size:13px;padding:9px 18px;background:#0f6e3a">
-          ${WA_ICON} שלח סיכום (${items.length} פריטים)
-        </a>` : ''}
-      </div>`;
+    html += `<div class="wa-site">
+      <div class="wa-site-head"><span>📍 ${escHtml(getSiteName(siteId))}</span><small>${countTxt}</small></div>
+      ${people.length ? `<div class="wa-hint">${items.length === 1 ? 'שליחת התזכורת אל:' : 'שליחת סיכום כל הפריטים באתר אל:'}</div>` : '<div class="wa-hint" style="color:var(--danger)">⚠️ אין אנשים משויכים לאתר</div>'}
+      ${people.map(x => `<div class="wa-person">
+        <div class="wa-person-info"><b>${escHtml(x.name)}</b>${x.isContact ? ' <span class="badge badge-ok" style="font-size:10px;padding:2px 8px">איש קשר</span>' : ''}<br><span dir="ltr" class="wa-person-phone">${x.wa ? escHtml(formatPhone(x.phone)) : 'אין טלפון'}</span></div>
+        ${x.wa ? `<a class="btn-wa" href="${waHref(x, items.length === 1 ? buildSingleMsg(x.name, items[0]) : buildSummaryMsg(x.name, items))}" target="_blank">${WA_ICON} שלח</a>` : ''}
+      </div>`).join('')}
+    </div>`;
 
-    // Individual items
     items.forEach(d => {
       const e = d.eq;
-      const days = d.days;
-      const dLabel = dLabelFor(days);
-      const cls = days <= 7 ? 'red' : 'amber';
-      const singleMsg = encodeURIComponent(buildSingleMsg(d));
-      const resp = getSiteResponsibleUsers(e.siteId);
-      const responsible = resp[0] || null;
-      const rPhone = waPhone(responsible && responsible.phone);
-      const kindTag = d.kind !== 'check' ? `<span class="badge badge-warn" style="font-size:10px;margin-right:6px">${d.label}</span>` : '';
-      html += `<div class="alert-item ${cls}" style="margin-bottom:8px">
+      const cls = d.days <= 7 ? 'red' : 'amber';
+      const kindTag = d.kind !== 'check' ? `<span class="badge badge-warn" style="font-size:10px;margin-left:6px">${d.label}</span>` : '';
+      html += `<div class="alert-item ${cls}" style="margin-bottom:8px;flex-wrap:wrap;cursor:default">
         <div class="alert-dot ${cls}"></div>
         <div class="alert-info">
-          <div class="alert-name">${kindTag}${getSiteName(e.siteId)} · ${e.serialNumber||'—'} · ${displayType(e.type)||'—'}</div>
-          <div class="alert-meta">שילדה: ${e.name||'—'} · 📅 ${d.label}: ${formatDate(d.date)} · ${dLabel}</div>
-          ${responsible
-            ? `<div style="font-size:11px;color:var(--text-muted);margin-top:2px">אחראי: ${responsible.fullname||responsible.username} ${formatPhone(responsible.phone)}</div>`
-            : '<div style="font-size:11px;color:var(--danger);margin-top:2px">⚠️ אין אחראי משויך</div>'}
+          <div class="alert-name">${kindTag}${e.serialNumber||'—'} · ${displayType(e.type)||'—'}</div>
+          <div class="alert-meta">שילדה: ${e.name||'—'} · 📅 ${d.label}: ${formatDate(d.date)} · ${dLabelFor(d.days)}</div>
         </div>
-        ${rPhone
-          ? `<a class="btn-wa" href="https://wa.me/${rPhone}?text=${singleMsg}" target="_blank" style="font-size:12px;padding:7px 12px">${WA_ICON} שלח תזכורת</a>`
-          : '<span style="font-size:11px;color:var(--danger)">אין טלפון</span>'}
+        ${items.length > 1 && reachable.length ? `<details class="wa-pick"><summary>${WA_ICON} שלח רק את הפריט הזה</summary>
+          <div class="wa-pick-list">${reachable.map(x => `<a class="btn-wa" href="${waHref(x, buildSingleMsg(x.name, d))}" target="_blank">${escHtml(x.name)}</a>`).join('')}</div>
+        </details>` : ''}
       </div>`;
     });
-
     html += '<div style="margin-bottom:22px"></div>';
   });
 
