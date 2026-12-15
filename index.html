@@ -1916,10 +1916,10 @@ function populateSiteFilter() {
   typeSel.innerHTML = '<option value="">כל הסוגים</option>' + types.map(t => `<option value="${t}">${t}</option>`).join('');
   if (prevType && types.includes(prevType)) typeSel.value = prevType;
 }
-// כל סוגי המלגזות מאוחדים ל"מלגזות" וכל המנופים/עגורנים ל"מנופים" — בתצוגה ובנתונים
+// כל סוגי המלגזות (כולל מעמיס טלסקופי) מאוחדים ל"מלגזות" וכל המנופים/עגורנים ל"מנופים" — בתצוגה ובנתונים
 // (canonicalType משתמש בזה, כך שגם שמירה, סריקה והנרמול האוטומטי של המנהל ממירים).
 // התיאור המקורי נשמר ברשומה בשדה typeOriginal.
-const TYPE_FAMILIES = [['מלגזות', /מלגז/], ['מנופים', /עגור|מנוף|מנופ/]];
+const TYPE_FAMILIES = [['מלגזות', /מלגז|מעמיס|העמסה טלסקופ/], ['מנופים', /עגור|מנוף|מנופ/]];
 function typeFamily(t) { const f = TYPE_FAMILIES.find(x => x[1].test(String(t || ''))); return f ? f[0] : ''; }
 function displayType(t) { return typeFamily(t) || String(t || '').trim(); }
 let equipmentStatusFilter = ''; // replaces the removed status dropdown; set by clicking a stat card
