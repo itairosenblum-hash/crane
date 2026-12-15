@@ -1,4 +1,4 @@
-const CACHE_NAME = 'safety-v20261215e';
+const CACHE_NAME = 'safety-v20261215f';
 
 self.addEventListener('install', e => { self.skipWaiting(); });
 

@@ -1777,9 +1777,13 @@ function getSiteResponsibleUsers(siteId) {
     return sites.includes(String(siteId));
   });
 }
+// מספר לקישור wa.me: תמיד 972 + המספר בלי 0 — גם אם הטלפון נשמר בלי ה-0 המוביל
+function waPhone(v) {
+  const d = String(v == null ? '' : v).replace(/\D/g,'').replace(/^00/,'').replace(/^972/,'').replace(/^0+/,'');
+  return d ? '972' + d : '';
+}
 function waLink(phone, name, siteId, date, kind) {
-  const rawPhone = String(phone == null ? '' : phone).replace(/\D/g,'');
-  const p = rawPhone.startsWith('972') ? rawPhone : rawPhone.replace(/^0/,'972');
+  const p = waPhone(phone);
   if (!p) return '';
   const cf = CHECK_FIELDS.find(c => c.kind === kind);
   const action = cf ? cf.waAction : 'לבדיקה';
@@ -3771,8 +3775,7 @@ function setOperatorFilter(f) {
 // license field that isn't 'ok' (mirrors waLink()'s pattern for equipment reminders).
 function operatorWaLink(op) {
   if (getOperatorStatus(op) === 'ok') return '';
-  const rawPhone = String(op.phone == null ? '' : op.phone).replace(/\D/g,'');
-  const p = rawPhone.startsWith('972') ? rawPhone : rawPhone.replace(/^0/,'972');
+  const p = waPhone(op.phone);
   if (!p) return '';
   const urgent = OPERATOR_CHECK_FIELDS.filter(cf => op[cf.field] && getStatus(op[cf.field]) !== 'ok');
   if (!urgent.length) return '';
@@ -4719,7 +4722,7 @@ function sendWaNewUser() {
   const user = appData.users.find(u => u.username === username);
   if (!user || !user.phone) return;
   const msg = document.getElementById('wa-new-user-preview').value;
-  const phone = String(user.phone).replace(/\D/g,'').replace(/^0/,'972');
+  const phone = waPhone(user.phone);
   window.open('https://wa.me/' + phone + '?text=' + encodeURIComponent(msg), '_blank');
 }
 
@@ -4767,7 +4770,7 @@ function loadExpiryReminders() {
 
   let html = '';
   Object.values(byUser).forEach(({ user, items }) => {
-    const phone = (user && user.phone) ? String(user.phone).replace(/\D/g,'').replace(/^0/,'972') : '';
+    const phone = waPhone(user && user.phone);
     const hasSummary = items.length > 1 && phone;
 
     // כותרת לכל אחראי, גם כשיש לו פריט אחד — אחרת הפריט נראה שייך לאחראי שמעליו
@@ -4792,7 +4795,7 @@ function loadExpiryReminders() {
       const singleMsg = encodeURIComponent(buildSingleMsg(d));
       const resp = getSiteResponsibleUsers(e.siteId);
       const responsible = resp[0] || null;
-      const rPhone = (responsible && responsible.phone) ? String(responsible.phone).replace(/\D/g,'').replace(/^0/,'972') : '';
+      const rPhone = waPhone(responsible && responsible.phone);
       const kindTag = d.kind !== 'check' ? `<span class="badge badge-warn" style="font-size:10px;margin-right:6px">${d.label}</span>` : '';
       html += `<div class="alert-item ${cls}" style="margin-bottom:8px">
         <div class="alert-dot ${cls}"></div>
@@ -4825,7 +4828,7 @@ function generateGeneralLinks() {
   const links = selected.map(username => {
     const user = appData.users.find(u => u.username === username);
     if (!user || !user.phone) return null;
-    const phone = String(user.phone).replace(/\D/g,'').replace(/^0/,'972');
+    const phone = waPhone(user.phone);
     const personalMsg = msg.replace('{שם}', user.fullname||user.username);
     return { name: user.fullname||user.username, phone, msg: personalMsg };
   }).filter(Boolean);
