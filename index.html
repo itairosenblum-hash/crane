@@ -2093,7 +2093,8 @@ function editEquipment(id) {
   // Fill fields after rebuild
   const sv = (fid, val) => { const el = document.getElementById(fid); if(el) el.value = val||''; };
   sv('eq-id', e.eqId); sv('eq-serial', e.serialNumber);
-  sv('eq-type', e.type); sv('eq-manufacturer', e.manufacturer);
+  populateEqTypes(e.type); // מוסיף את הסוג הקיים גם אם אינו ברשימה — אחרת השמירה מוחקת אותו
+  sv('eq-manufacturer', e.manufacturer);
   sv('eq-name', e.name); sv('eq-year', e.manufacturingYear);
   const siteEl = document.getElementById('eq-site');
   if (siteEl) siteEl.value = e.siteId;
@@ -2287,7 +2288,7 @@ function populateEqTypes(selected) {
   const types = [...new Set(source)].sort((a,b) => a.localeCompare(b, 'he'));
   const current = selected || '';
   let optionsHtml = '<option value="">-- בחר סוג --</option>' + types.map(t => `<option value="${t}">${t}</option>`).join('');
-  if (current && !types.includes(current)) optionsHtml += `<option value="${current}">${current}</option>`;
+  if (current && !types.includes(current)) optionsHtml += `<option value="${escHtml(current)}">${escHtml(current)}</option>`;
   optionsHtml += '<option value="__custom__">➕ הוסף סוג חדש...</option>';
   sel.innerHTML = optionsHtml;
   sel.value = current;
