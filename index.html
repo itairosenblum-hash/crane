@@ -249,6 +249,20 @@ nav {
 .btn-icon.del:hover { border-color: var(--danger); color: var(--danger); background: var(--danger-light); }
 .btn-danger-sm { padding: 5px 12px; background: none; border: 1.5px solid var(--danger); color: var(--danger); border-radius: var(--radius-sm); font-size: 12px; cursor: pointer; font-family: inherit; }
 
+/* כיווץ/הרחבה של קבוצות (סוג אמצעי / אתר) */
+details.grp > summary { cursor: pointer; list-style: none; user-select: none; }
+details.grp > summary::-webkit-details-marker { display: none; }
+.grp-arrow { display: inline-block; font-size: 11px; transition: transform 0.15s; flex-shrink: 0; }
+details.grp:not([open]) > summary .grp-arrow { transform: rotate(90deg); }
+.grp-tools { display: flex; gap: 8px; justify-content: flex-end; margin-bottom: 10px; }
+.grp-tools button { font-family: inherit; font-size: 13px; font-weight: 600; min-height: 36px; padding: 6px 14px; border-radius: var(--radius-sm); border: 1.5px solid var(--border); background: var(--card); color: var(--text-muted); cursor: pointer; }
+.grp-tools button:hover { border-color: var(--blue); color: var(--blue); }
+summary.eq-type-label { display: flex; align-items: center; gap: 6px; min-height: 34px; }
+.wa-group { margin-bottom: 18px; }
+.wa-group > summary { margin-bottom: 0; }
+details.wa-group:not([open]) { margin-bottom: 10px; }
+.wa-group-title { display: inline-flex; align-items: center; gap: 8px; }
+.wa-people { margin-top: 4px; }
 /* תזכורות WhatsApp לפי אתר */
 .wa-site { background: rgba(30,77,183,0.06); border: 1.5px solid rgba(30,77,183,0.2); border-radius: var(--radius-sm); padding: 12px 14px; margin-bottom: 10px; color: var(--text); }
 .wa-site-head { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; flex-wrap: wrap; font-size: 15px; font-weight: 700; color: var(--blue); }
@@ -1989,6 +2003,31 @@ function updateNavBadges() {
   if (eqBadge) eqBadge.style.display = eqExpired ? 'flex' : 'none';
   if (opBadge) opBadge.style.display = opExpired ? 'flex' : 'none';
 }
+// ===== כיווץ/הרחבה של קבוצות — הבחירה נשמרת במכשיר =====
+const GRP_STORE = 'collapsed_groups';
+let collapsedGroups = new Set();
+try { collapsedGroups = new Set(JSON.parse(localStorage.getItem(GRP_STORE) || '[]')); } catch(e) {}
+function grpSave() { try { localStorage.setItem(GRP_STORE, JSON.stringify([...collapsedGroups])); } catch(e) {} }
+// forceOpen: בזמן חיפוש הקבוצות פתוחות תמיד, כדי שתוצאה לא תוסתר
+function grpAttrs(key, forceOpen) { return `data-grp="${escHtml(key)}"${forceOpen || !collapsedGroups.has(key) ? ' open' : ''}`; }
+function grpClick(summaryEl) { // נקרא לפני שהדפדפן משנה את המצב
+  const d = summaryEl.parentElement;
+  if (d.open) collapsedGroups.add(d.dataset.grp); else collapsedGroups.delete(d.dataset.grp);
+  grpSave();
+}
+// מכווץ/מרחיב את הקבוצות הראשיות; בהרחבה נפתחות גם הקבוצות הפנימיות
+function grpAll(containerId, open) {
+  document.querySelectorAll(`#${containerId} details.grp`).forEach(d => {
+    if (!open && d.parentElement.closest('details.grp')) return;
+    d.open = open;
+    if (open) collapsedGroups.delete(d.dataset.grp); else collapsedGroups.add(d.dataset.grp);
+  });
+  grpSave();
+}
+function grpTools(containerId) {
+  return `<div class="grp-tools"><button type="button" onclick="grpAll('${containerId}',true)">הרחב הכל</button><button type="button" onclick="grpAll('${containerId}',false)">כווץ הכל</button></div>`;
+}
+const GRP_ARROW = '<span class="grp-arrow">▼</span>';
 function renderEquipmentTable() {
   const eqs = getFilteredEquipment();
   const byType = {};
@@ -2000,13 +2039,13 @@ function renderEquipmentTable() {
   const typeKeys = Object.keys(byType).sort((a,b) => a.localeCompare(b, 'he'));
   document.getElementById('eq-tbody').innerHTML = typeKeys.length === 0
     ? '<div class="site-empty">לא נמצאו אמצעים</div>'
-    : typeKeys.map(type => {
+    : grpTools('eq-tbody') + typeKeys.map(type => {
         const items = byType[type];
-        return `<div class="site-card">
-          <div class="site-card-header">
-            <h3>🔧 ${type}</h3>
+        return `<details class="site-card grp" ${grpAttrs('eq|' + type, !!document.getElementById('filter-search').value.trim())}>
+          <summary class="site-card-header" onclick="grpClick(this)">
+            <h3>${GRP_ARROW} 🔧 ${type}</h3>
             <span style="color:#94a3b8;font-size:13px">${items.length} אמצעים</span>
-          </div>
+          </summary>
           <div class="site-card-body">
           <div class="eq-type-items">
             ${items.map(e => {
@@ -2024,7 +2063,7 @@ function renderEquipmentTable() {
             }).join('')}
           </div>
           </div>
-        </div>`;
+        </details>`;
       }).join('');
   renderEquipmentStats();
 }
@@ -4172,7 +4211,7 @@ function renderSitesNew() {
     container.innerHTML = '<div class="section-card"><div class="section-body site-empty">האתר שנבחר לא נמצא</div></div>';
     return;
   }
-  container.innerHTML = sitesToShow.map(site => {
+  container.innerHTML = grpTools('sites-content') + sitesToShow.map(site => {
     const siteEqs = appData.equipment.filter(e => e.siteId == site.id);
     // Group by type
     const byType = {};
@@ -4184,8 +4223,8 @@ function renderSitesNew() {
     const typesHtml = Object.keys(byType).length === 0
       ? '<div class="site-empty">אין אמצעים רשומים באתר זה</div>'
       : Object.entries(byType).map(([type, eqs]) => `
-        <div class="eq-type-group">
-          <div class="eq-type-label">🔧 ${type} (${eqs.length})</div>
+        <details class="eq-type-group grp" ${grpAttrs('site|' + site.id + '|' + type)}>
+          <summary class="eq-type-label" onclick="grpClick(this)">${GRP_ARROW} 🔧 ${type} (${eqs.length})</summary>
           <div class="eq-type-items">
             ${eqs.map(e => {
               const days = getRelevantDays(e);
@@ -4201,14 +4240,14 @@ function renderSitesNew() {
               </div>`;
             }).join('')}
           </div>
-        </div>`).join('');
-    return `<div class="site-card">
-      <div class="site-card-header">
-        <h3>📍 ${site.name}</h3>
+        </details>`).join('');
+    return `<details class="site-card grp" ${grpAttrs('site|' + site.id)}>
+      <summary class="site-card-header" onclick="grpClick(this)">
+        <h3>${GRP_ARROW} 📍 ${site.name}</h3>
         <span style="color:#94a3b8;font-size:13px">${siteEqs.length} אמצעים</span>
-      </div>
+      </summary>
       <div class="site-card-body">${typesHtml}</div>
-    </div>`;
+    </details>`;
   }).join('');
 }
 
@@ -4806,13 +4845,14 @@ function loadExpiryReminders() {
 
   const waHref = (person, msg) => `https://wa.me/${person.wa}?text=${encodeURIComponent(msg)}`;
 
-  let html = '';
+  let html = grpTools('wa-expiry-list');
   bySite.forEach((items, siteId) => {
     const people = getSitePeople(siteId);
     const reachable = people.filter(x => x.wa);
     const countTxt = items.length === 1 ? 'פריט אחד דורש טיפול' : `${items.length} פריטים דורשים טיפול`;
-    html += `<div class="wa-site">
-      <div class="wa-site-head"><span>📍 ${escHtml(getSiteName(siteId))}</span><small>${countTxt}</small></div>
+    html += `<details class="wa-group grp" ${grpAttrs('wa|' + siteId)}>
+      <summary class="wa-site" onclick="grpClick(this)"><div class="wa-site-head"><span class="wa-group-title">${GRP_ARROW} 📍 ${escHtml(getSiteName(siteId))}</span><small>${countTxt}</small></div></summary>
+      <div class="wa-site wa-people">
       ${people.length ? `<div class="wa-hint">${items.length === 1 ? 'שליחת התזכורת אל:' : 'שליחת סיכום כל הפריטים באתר אל:'}</div>` : '<div class="wa-hint" style="color:var(--danger)">⚠️ אין אנשים משויכים לאתר</div>'}
       ${people.map(x => `<div class="wa-person">
         <div class="wa-person-info"><b>${escHtml(x.name)}</b>${x.isContact ? ' <span class="badge badge-ok" style="font-size:10px;padding:2px 8px">איש קשר</span>' : ''}<br><span dir="ltr" class="wa-person-phone">${x.wa ? escHtml(formatPhone(x.phone)) : 'אין טלפון'}</span></div>
@@ -4820,7 +4860,12 @@ function loadExpiryReminders() {
       </div>`).join('')}
     </div>`;
 
-    items.forEach(d => {
+    const byType = new Map();
+    items.forEach(d => { const t = displayType(d.eq.type) || 'אחר'; if (!byType.has(t)) byType.set(t, []); byType.get(t).push(d); });
+    byType.forEach((typeItems, type) => {
+    html += `<details class="eq-type-group grp" ${grpAttrs('wa|' + siteId + '|' + type)}>
+      <summary class="eq-type-label" onclick="grpClick(this)">${GRP_ARROW} 🔧 ${escHtml(type)} (${typeItems.length})</summary>`;
+    typeItems.forEach(d => {
       const e = d.eq;
       const cls = d.days <= 7 ? 'red' : 'amber';
       const kindTag = d.kind !== 'check' ? `<span class="badge badge-warn" style="font-size:10px;margin-left:6px">${d.label}</span>` : '';
@@ -4835,7 +4880,9 @@ function loadExpiryReminders() {
         </details>` : ''}
       </div>`;
     });
-    html += '<div style="margin-bottom:22px"></div>';
+    html += '</details>';
+    });
+    html += '</details>';
   });
 
   container.innerHTML = html;
