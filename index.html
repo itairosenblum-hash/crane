@@ -1291,12 +1291,16 @@ async function loadData(silent = false) {
     const toFix = [];
     appData.equipment.forEach(e => {
       const t = canonicalType(e.type), sn = formatSerial(e.serialNumber);
-      if (t !== e.type || sn !== e.serialNumber) toFix.push({ id: e.id, type: t, serialNumber: sn });
+      if (t !== e.type || sn !== e.serialNumber) {
+        const fix = { type: t, serialNumber: sn };
+        if (t !== e.type && typeFamily(e.type) && !e.typeOriginal) fix.typeOriginal = e.typeOriginal = e.type;
+        toFix.push({ id: e.id, fix });
+      }
       e.type = t; e.serialNumber = sn;
     });
     // מנהל: מאחד גם את הנתונים השמורים (רק שני השדות, merge) כדי שהתצוגה והחיפוש יהיו אחידים בכל מקום
     if (currentUser && currentUser.role === 'admin') {
-      toFix.forEach(f => db.collection('equipment').doc(String(f.id)).set({ type: f.type, serialNumber: f.serialNumber }, { merge: true }).catch(err => console.error('normalize eq', f.id, err)));
+      toFix.forEach(f => db.collection('equipment').doc(String(f.id)).set(f.fix, { merge: true }).catch(err => console.error('normalize eq', f.id, err)));
       const dupTypes = rawTypesList.filter(t => canonicalType(t) !== t);
       if (dupTypes.length) {
         const typesRef = db.collection('meta').doc('equipmentTypes');
@@ -1912,14 +1916,12 @@ function populateSiteFilter() {
   typeSel.innerHTML = '<option value="">כל הסוגים</option>' + types.map(t => `<option value="${t}">${t}</option>`).join('');
   if (prevType && types.includes(prevType)) typeSel.value = prevType;
 }
-// כל סוגי העגורנים (עגורן זרוע, עגורן אופני נייד...) מאוחדים ל"עגורן" — בתצוגה ובנתונים
-// (canonicalType משתמש בזה, כך שגם שמירה, סריקה והנרמול האוטומטי של המנהל ממירים ל"עגורן").
-const TYPE_FAMILIES = ['עגורן'];
-function displayType(t) {
-  const c = String(t || '').trim();
-  const fam = TYPE_FAMILIES.find(f => c === f || c.startsWith(f + ' '));
-  return fam || c;
-}
+// כל סוגי המלגזות מאוחדים ל"מלגזות" וכל המנופים/עגורנים ל"מנופים" — בתצוגה ובנתונים
+// (canonicalType משתמש בזה, כך שגם שמירה, סריקה והנרמול האוטומטי של המנהל ממירים).
+// התיאור המקורי נשמר ברשומה בשדה typeOriginal.
+const TYPE_FAMILIES = [['מלגזות', /מלגז/], ['מנופים', /עגור|מנוף|מנופ/]];
+function typeFamily(t) { const f = TYPE_FAMILIES.find(x => x[1].test(String(t || ''))); return f ? f[0] : ''; }
+function displayType(t) { return typeFamily(t) || String(t || '').trim(); }
 let equipmentStatusFilter = ''; // replaces the removed status dropdown; set by clicking a stat card
 function getFilteredEquipment() {
   let eqs = getUserEquipment();
@@ -1929,7 +1931,7 @@ function getFilteredEquipment() {
   if (sf) eqs = eqs.filter(e => e.siteId == sf);
   if (tf) eqs = eqs.filter(e => displayType(e.type) === tf);
   if (equipmentStatusFilter) eqs = eqs.filter(e => getOverallStatus(e) === equipmentStatusFilter);
-  if (q) eqs = eqs.filter(e => String(e.name||'').toLowerCase().includes(q) || String(e.eqId||'').toLowerCase().includes(q) || String(e.serialNumber||'').toLowerCase().includes(q) || String(e.type||'').toLowerCase().includes(q) || String(e.manufacturer||'').toLowerCase().includes(q) || String(getSiteName(e.siteId)||'').toLowerCase().includes(q));
+  if (q) eqs = eqs.filter(e => String(e.name||'').toLowerCase().includes(q) || String(e.eqId||'').toLowerCase().includes(q) || String(e.serialNumber||'').toLowerCase().includes(q) || String(e.type||'').toLowerCase().includes(q) || String(e.typeOriginal||'').toLowerCase().includes(q) || (typeFamily(q) && q.trim().split(/\s+/).length === 1 && displayType(e.type) === typeFamily(q)) || String(e.manufacturer||'').toLowerCase().includes(q) || String(getSiteName(e.siteId)||'').toLowerCase().includes(q));
   return eqs;
 }
 function renderEquipmentStats() {
@@ -2020,6 +2022,7 @@ function viewEquipment(id) {
       ['מספר תסקיר', e.eqId||'—'],
       ['שנת יצור', e.manufacturingYear||'—'],
       ['סוג', displayType(e.type)||'—'],
+      ...(e.typeOriginal && !['מלגזה','עגורן','מנוף'].includes(e.typeOriginal) ? [['תיאור הסוג בתסקיר', escHtml(e.typeOriginal)]] : []),
       ['יצרן', e.manufacturer||'—'],
       ['מס\' שילדה', e.name||'—'],
       ['מיקום', e.location||'—'],
@@ -4426,7 +4429,7 @@ function renderEquipmentTypesSettings() {
 }
 async function addNewEquipmentType() {
   const input = document.getElementById('new-type-input');
-  const val = (input.value||'').trim();
+  const val = canonicalType(input.value);
   if (!val) { alert('נא להזין סוג אמצעי'); return; }
   if (appData.equipmentTypes.some(t => typeKey(t) === typeKey(val))) { alert('הסוג הזה כבר קיים ברשימה'); return; }
   appData.equipmentTypes.push(val);
